@@ -1,0 +1,249 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Doktor Sulph</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="favicon.png"></head><body>
+<div id="home"><h1 class="sr">Doktor Sulph</h1><aside class="who" aria-labelledby="whoh"><div class="bar"><span>whoami</span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></div>
+<div class="body">
+<!-- ===== ABOUT YOU: edit the text below ===== -->
+<h2 id="whoh">Hi, I'm Doktor Sulph.</h2>
+<p>I build things and take them apart to see how they work.</p>
+<p>Here you'll find my code, my writing, my photos and my videos.</p>
+<a href="#more">See my work &rarr;</a>
+</div></aside>
+<canvas id="gl" role="img" aria-label="A three-masted sailing ship on a calm sea under a full moon at night, drawn in dither, ASCII and ink lines"></canvas>
+<section id="stack" aria-label="My stack" aria-roledescription="carousel"><div class="rail"></div><p class="sr" id="live" aria-live="polite"></p></section>
+</div>
+<section id="more" aria-label="More from me"><div class="show" aria-hidden="true"><div class="stage"></div><div class="plinth"></div></div>
+<div class="menu"><input type="search" placeholder="Search..." aria-label="Search the menu" autocomplete="off"><ul></ul></div></section>
+
+<script id="vs" type="x">#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}</script>
+<script id="scene" type="x">#version 300 es
+precision highp float;
+uniform vec2 res;uniform float T;uniform vec3 ship,moon;
+out vec4 O;
+const float YH=.14;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+float fbm(vec2 p){return noise(p)*.57+noise(p*2.1+7.)*.29+noise(p*4.3+3.)*.14;}
+float seg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.));}
+float PXL;
+/* square sail: yb..yt around mast mx, half-width w; belly bulges toward the bow */
+bool sq(vec2 p,float mx,float yb,float yt,float w,out float tone){
+ float k=(p.y-yb)/(yt-yb);if(k<0.||k>1.)return false;
+ float hw=w*(1.-.2*k);float x=p.x-mx-.06*(1.+.12*sin(T*.9+mx*3.))*sin(k*3.14159)-.012*sin(T*1.7+mx*5.)-.01*k*sin(p.y*20.-T*4.+mx*7.);
+ float r=x/hw;if(abs(r)>1.)return false;
+ if(p.y<yb+.025*(1.-r*r))return false;
+ /* cloth is a bulging surface lit by the moon from the upper right */
+ vec3 nn=normalize(vec3(r*.85+.12*sin(k*6.+mx*4.),(.5-k)*.55,.6));
+ float df=dot(nn,normalize(vec3(-.62,.5,.6)));
+ tone=.34+.78*max(df,0.)+.07*noise(vec2(x*8.,p.y*5.))-.2*(1.-smoothstep(0.,.16,k))+.05*sin(r*8.+k*3.);
+ tone-=.16*smoothstep(.84,1.,k)+.1*smoothstep(.9,1.,abs(r));
+ if(fract((x+w)*3.4)<.03)tone-=.09;
+ return true;}
+bool tri(vec2 p,vec2 a,vec2 b,vec2 c,out float tone){
+ vec2 v0=b-a,v1=c-a,v2=p-a;float d=v0.x*v1.y-v1.x*v0.y;
+ float u=(v2.x*v1.y-v1.x*v2.y)/d,v=(v0.x*v2.y-v2.x*v0.y)/d;
+ if(u<0.||v<0.||u+v>1.)return false;
+ tone=.8-.28*u*u-.1*v+.12*(1.-u-v)+.08*noise(p*10.);return true;}
+bool allSails(vec2 p,out float tone){
+ if(sq(p,-.05,.56,1.0,.36,tone))return true;if(sq(p,-.05,1.08,1.5,.3,tone))return true;if(sq(p,-.05,1.58,1.92,.22,tone))return true;
+ if(sq(p,-.05,2.0,2.3,.15,tone))return true;if(sq(p,.55,1.46,1.76,.15,tone))return true;if(sq(p,-.62,1.38,1.66,.14,tone))return true;
+ if(sq(p,.55,.52,.96,.25,tone))return true;if(sq(p,.55,1.04,1.4,.2,tone))return true;
+ if(tri(p,vec2(-.62,1.3),vec2(-.62,.58),vec2(-.98,.62),tone))return true;
+ if(tri(p,vec2(.58,1.62),vec2(1.42,.74),vec2(.96,.52),tone))return true;
+ if(tri(p,vec2(.58,1.2),vec2(1.12,.62),vec2(.92,.5),tone))return true;
+ return false;}
+float deckY(float u){return .34+.22*smoothstep(-.25,-1.,u)+.12*smoothstep(.5,1.,u)+.015*sin(u*2.5);}
+const float MX[3]=float[](.55,-.05,-.62),MH[3]=float[](1.95,2.45,1.8);
+bool shipPx(vec2 p,out float tone,out float id){
+ tone=0.;id=4.;float u=p.x;
+ float top=deckY(u);
+ float bot=u<0.?-.22+.34*pow(abs(u),3.):-.22+.66*pow(u,3.);
+ float lw=max(.013,PXL*.62),t;
+ /* lanterns on the mast heads */
+ for(int i=0;i<3;i++){if(length(p-vec2(MX[i],MH[i]+.045))<.05){tone=.84+.12*step(.8,hash(vec2(float(i),floor(T*7.))));id=8.;return true;}}
+ if(length(p-vec2(-1.04,.84))<.05){tone=.84+.12*step(.8,hash(vec2(5.,floor(T*7.))));id=8.;return true;}
+ if(length(p-vec2(1.03,.4))<.04){tone=.6;id=8.;return true;}
+ /* pennant streaming toward the bow */
+ for(int i=0;i<3;i++){float L=i==1?.52:.32,fx=p.x-MX[i];if(fx>0.&&fx<L){float fy=p.y-(MH[i]-.02)-sin(fx*9.-T*6.+float(i)*2.1)*.04*fx;if(abs(fy)<.06*(1.-fx/L)+.008){tone=.6;id=9.;return true;}}}
+ /* gun ports and stern lights glow */
+ bool hullBox=abs(u)<1.&&p.y<top&&p.y>max(bot,-.03);
+ if(hullBox){
+  float py=p.y-(top-.16);float cell=floor((u+.62)/.2),lc=fract((u+.62)/.2)-.5;
+  if(cell>=0.&&cell<7.&&abs(lc)<.3&&abs(py)<.034){tone=.45+.5*hash(vec2(cell,floor(T*1.5)));id=8.;return true;}
+  if(u<-.66&&u>-.97&&p.y>top-.17&&p.y<top-.07&&fract((u+.97)/.1)<.72){tone=.6+.3*hash(vec2(floor((u+.97)/.1),floor(T)));id=8.;return true;}
+ }
+ /* rigging */
+ float rg=seg(p,vec2(-.99,.5),vec2(-1.04,.8));
+ rg=min(rg,seg(p,vec2(-.05,2.45),vec2(.55,1.95)));rg=min(rg,seg(p,vec2(.55,1.95),vec2(1.45,.72)));
+ rg=min(rg,seg(p,vec2(-.05,2.45),vec2(-.98,.56)));rg=min(rg,seg(p,vec2(-.05,1.9),vec2(-.34,.4)));rg=min(rg,seg(p,vec2(-.05,1.9),vec2(.3,.4)));
+ rg=min(rg,seg(p,vec2(.55,1.6),vec2(.25,.42)));rg=min(rg,seg(p,vec2(.55,1.6),vec2(.86,.46)));
+ rg=min(rg,seg(p,vec2(-.62,1.4),vec2(-.9,.55)));rg=min(rg,seg(p,vec2(-.62,1.4),vec2(-.36,.4)));
+ /* yards */
+ float yd=9.;
+ yd=min(yd,seg(p,vec2(-.05-.41,1.02),vec2(-.05+.41,1.02)));yd=min(yd,seg(p,vec2(-.05-.35,1.53),vec2(-.05+.35,1.53)));yd=min(yd,seg(p,vec2(-.05-.27,1.95),vec2(-.05+.27,1.95)));
+ yd=min(yd,seg(p,vec2(-.05-.17,2.0),vec2(-.05+.17,2.0)));yd=min(yd,seg(p,vec2(.55-.17,1.46),vec2(.55+.17,1.46)));yd=min(yd,seg(p,vec2(-.62-.14,1.38),vec2(-.62+.14,1.38)));
+ yd=min(yd,seg(p,vec2(.55-.3,.98),vec2(.55+.3,.98)));yd=min(yd,seg(p,vec2(.55-.25,1.42),vec2(.55+.25,1.42)));
+ if(yd<lw){tone=.46;id=4.;return true;}
+ /* sails hang in front of the masts and stays, so they read as whole cloth */
+ id=5.;
+ if(allSails(p,tone))return true;
+ if(rg<lw){tone=.46;id=4.;return true;}
+ /* masts */
+ for(int i=0;i<3;i++){if(abs(p.x-MX[i])<max(.016,PXL*.6)&&p.y>.3&&p.y<MH[i]){tone=.3+.32*smoothstep(-1.,1.,(p.x-MX[i])/max(.016,PXL*.6));id=4.;return true;}}
+ /* hull */
+ id=4.;
+ if(hullBox){
+  float hy=clamp((p.y-bot)/(top-bot+.01),0.,1.);
+  tone=.03+.1*step(fract(p.y*12.),.13)+.42*pow(hy,1.5)*(.35+.65*(1.-smoothstep(-.9,.95,u)))+.1*hy*noise(vec2(u*7.,p.y*9.))+.18*(1.-smoothstep(-1.,-.55,u))*hy;
+  {float stn;if(allSails(p+vec2(-.34,.3),stn))tone*=.5;}
+  if(p.y>top-.026)tone=.58;else if(abs(p.y-(top-.105))<.012){tone=.5;id=8.;}
+  if(u>.55&&p.y>bot&&p.y<bot+.025)tone=.3;
+  return true;}
+ for(int i=0;i<3;i++){float fi=float(i),cx=-.35+.45*fi+.12*sin(T*.45+fi*2.4),by=deckY(cx);
+  if((abs(p.x-cx)<.026&&p.y>by&&p.y<by+.1)||length(p-vec2(cx,by+.13))<.032){tone=.03;id=4.;return true;}}
+ if(seg(p,vec2(.96,.46),vec2(1.46,.72))<lw*1.2){tone=.42;return true;}
+ if(u>-.5&&u<.92&&p.y>top&&p.y<top+.075&&(fract(u*9.)<.3||p.y>top+.058)){tone=.36;return true;}
+ return false;}
+void main(){
+ vec2 uv=(gl_FragCoord.xy*2.-res)/res.y;vec2 fc=floor(gl_FragCoord.xy);
+ float tone=0.,id=1.,dist=100.;
+ PXL=(2./res.y)/ship.z;
+ if(uv.y>YH){
+  float h=uv.y-YH;vec2 dm=uv-moon.xy;float md=length(dm);
+  tone=.012+.2*pow(clamp(1.-h/1.0,0.,1.),4.)+.4*exp(-md*md*4.5)+.13*exp(-md*2.4);
+  float c=fbm(vec2(uv.x*1.05+T*.018,uv.y*3.8+3.));float cm=smoothstep(.5,.68,c)*smoothstep(1.,.15,h);
+  tone=mix(tone,.025+.42*exp(-md*1.7),cm*.85);
+  tone+=.1*fbm(vec2(uv.x*2.+T*.05,uv.y*9.))*exp(-abs(h-.03)*16.);
+  float r=hash(fc*1.37+3.);
+  if(h>.05&&cm<.12&&md>moon.z*1.4&&r>.9945){id=10.;tone=1.;if(r>.9985&&sin(T*3.+r*700.)>.5)id=1.;}
+  if(md<moon.z){id=6.;float m=fbm(dm*6.+1.3);tone=.92-.42*smoothstep(.5,.66,m)-.2*pow(md/moon.z,3.);
+   vec2 cc=floor(dm*30.);if(hash(cc)>.93&&length(fract(dm*30.)-.5)<.38)tone-=.12;}
+  {float ph=T/9.,pid=floor(ph),pf=fract(ph);
+   if(pf<.07&&cm<.2){vec2 dir=normalize(vec2(1.,-.45)),st=vec2(-1.3+hash(vec2(pid,1.))*1.5,.6+hash(vec2(pid,2.))*.3);float u=pf/.07;
+    vec2 rel=uv-(st+dir*u*.9);float al=dot(rel,-dir),pp=abs(dot(rel,vec2(-dir.y,dir.x)));
+    if(al>0.&&al<.04+.22*u&&pp<.0065&&md>moon.z*1.2){id=10.;tone=1.;}}}
+  {float asp=res.x/res.y,ix=uv.x-asp*.88;
+   float ih=.05*smoothstep(.34,0.,abs(ix))*(.65+.6*noise(vec2(ix*8.,4.)));
+   if(ih>.004&&uv.y<YH+ih){id=12.;tone=.12+.1*noise(vec2(ix*20.,uv.y*20.));dist=60.;}
+   if(abs(ix+.07)<.012&&uv.y>YH&&uv.y<YH+.11){id=12.;tone=.3;dist=60.;}
+   for(int i=0;i<2;i++){float fi=float(i),fs=i==0?.13:.09;vec2 q=(uv-vec2(i==0?-.3:1.06,YH-.004+.004*sin(T*.8+fi*2.)))/fs;
+    float hull=step(0.,q.y)*step(q.y,.12)*step(abs(q.x),.55-(.12-q.y)*1.2);
+    float mast=step(abs(q.x+.18),.022)*step(q.y,1.05)+step(abs(q.x-.2),.022)*step(q.y,.85);
+    float sail=step(.14,q.y)*(step(q.y,.95)*step(abs(q.x+.18),.2*(1.-q.y*.8))+step(q.y,.75)*step(abs(q.x-.2),.17*(1.-q.y*.9)));
+    if(hull+mast+sail>.5&&q.y>=0.){id=12.;tone=sail>.5?.26:.08;dist=60.;}}
+   float on=step(fract(T/3.),.55);float ld=length(uv-vec2(asp*.88-.07,YH+.118));
+   if(on>.5){tone+=.35*exp(-ld*ld*900.)*step(id,1.5);if(ld<.017){id=11.;tone=ld<.008?.97:.5;}}}
+ }else{
+  float q=YH-uv.y;float Z=min(.55/q,90.);float X=uv.x*Z*.9+T*.7;
+  float hh=fbm(vec2(X*.22,Z*.35-T*.12));
+  float wv=Z*1.05+q*2.8+hh*2.2-T*.42;float band=fract(wv),row=floor(wv);
+  float crest=smoothstep(.8,.97,band)*smoothstep(.3,.62,noise(vec2(X*.5+row*5.3,row*1.7+T*.1)));
+  float rip=smoothstep(.7,.88,noise(vec2(X*1.5,Z*3.2+T*.3)))*.3;
+  float sq2=Z*.55+hh*1.5-T*.18+q*3.6;float sw=smoothstep(.93,.995,fract(sq2))*smoothstep(.3,.62,noise(vec2(X*.9+T*.15,floor(sq2)*3.1)))*.3*smoothstep(.1,.5,q)*smoothstep(1.5,.7,q);
+  tone=sw+.015+.14*hh*hh+.05*smoothstep(.4,1.,band)+.3*exp(-q*8.)+crest*.62*smoothstep(2.,.3,q)+rip*smoothstep(.2,.9,q)*0.+rip*.6;
+  float pw=.03+q*.42,g=exp(-pow((uv.x-moon.x)/pw,2.));
+  float gr=Z*7.-T*.35,grow=floor(gr);float gx=X*3.2+hash(vec2(grow,3.))*40.;
+  float sp=step(.42,hash(vec2(floor(gx),grow)))*step(fract(gr),.6)*smoothstep(.1,.45,noise(vec2(X*.4+T*.2,Z*1.5)))*smoothstep(.85,.4,q);
+  tone+=g*(.2+.8*sp)*smoothstep(1.5,.1,q);
+  /* ship's shadow, foam at the waterline, bow wave and wake */
+  vec2 d=(uv-ship.xy)/ship.z;d.x=-d.x; /* ship faces left, toward the whoami box */
+  float sh=smoothstep(1.2,.7,abs(d.x))*smoothstep(-.7,-.04,d.y)*step(d.y,0.);tone*=1.-.7*sh;
+  /* clean mirrored hull and sails: rows slide sideways and drop out, like pixel-art water */
+  {float rowq=floor(d.y*30.);vec2 rp=vec2(d.x+.035*sin(rowq*1.7+T*1.8),-d.y);
+   if(d.y<-.02&&d.y>-.9&&abs(rp.x)<1.9&&rp.y<1.2){float rt,rid;
+    if(shipPx(rp,rt,rid)&&(rid==4.||rid==5.)){
+     float gap=step(.3,hash(vec2(rowq,floor(T*.6))));
+     tone=mix(tone,rid>4.5?.5:.05,.7*gap*smoothstep(-.9,-.1,d.y));}}}
+  float hf=step(abs(d.x),1.08)*smoothstep(.05,0.,abs(d.y+.012+.012*sin(d.x*8.+T*2.)));
+  float bw=smoothstep(.75,1.,d.x)*smoothstep(1.7,1.1,d.x)*smoothstep(.12,0.,abs(d.y+.04+.03*sin(T*2.+d.x*9.)))*step(.45,noise(vec2(d.x*7.-T*3.,d.y*18.)));
+  float wl=-1.-d.x;float wk=step(0.,wl)*exp(-wl*.45)*smoothstep(.06+wl*.045,0.,abs(d.y+.045))*step(.5-.22*exp(-wl*.4),noise(vec2(d.x*2.6+T*1.6,d.y*22.)));
+  float foam=max(hf,max(bw,wk));tone=mix(tone,.95,foam);
+  dist=1.5+Z*.6;id=tone>.72?3.:2.;
+  {float rx=d.x+.035*sin(d.y*26.+T*3.);float cl=floor((rx+.62)/.2),lc=fract((rx+.62)/.2)-.5;if(cl>=0.&&cl<7.&&abs(lc)<.2&&d.y<-.05&&d.y>-.6&&noise(vec2(d.x*3.,d.y*24.+T*2.))>.5+(-d.y)*.6&&foam<.5){id=11.;tone=.5;}}
+ }
+ tone*=1.-.42*smoothstep(1.,2.4,length(uv*vec2(.62,1.)));
+ /* the ship rocks on the swell */
+ float bob=.016*sin(T*1.1)+.007*sin(T*2.3+1.);float roll=.055*sin(T*.8)+.014*sin(T*1.9+1.);
+ vec2 dd=(uv-ship.xy-vec2(0,bob))/ship.z;dd.x=-dd.x;float cs=cos(roll),sn=sin(roll);vec2 p=mat2(cs,-sn,sn,cs)*dd;
+ if(abs(p.x)<1.9&&p.y>-.1&&p.y<2.9){float st,sid;if(p.y>-.012+.01*sin(p.x*9.+T*2.)&&shipPx(p,st,sid)){tone=st;id=sid;dist=2.;}}
+ /* spray thrown off the bow */
+ for(int i=0;i<6;i++){float fi=float(i),ph=fract(T*.8+hash(vec2(fi,4.)));vec2 c=vec2(.98+.3*ph+.03*fi*.3,.02+.5*ph*(1.-ph)*(.55+.2*hash(vec2(fi,9.))));if(length(dd-c)<.018){tone=1.;id=3.;dist=2.;}}
+ float dd_=clamp(log(1.+dist)/6.,0.,1.)*255.;
+ O=vec4(clamp(tone,0.,1.),id/20.,floor(dd_)/255.,fract(dd_));
+}
+</script>
+<script id="post1" type="x">#version 300 es
+precision highp float;
+uniform sampler2D S;uniform vec2 low,mn;uniform float T,rev;
+out vec4 O;
+const vec3 PAPER=vec3(235,219,178)/255.,INK=vec3(40)/255.,DEEP=vec3(7,102,120)/255.,WATER=vec3(69,133,136)/255.,GOLD=vec3(215,153,33)/255.,RED=vec3(204,36,29)/255.,G1=vec3(60,56,54)/255.,G2=vec3(102,92,84)/255.,G3=vec3(168,153,132)/255.,CRM=vec3(213,196,161)/255.;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec4 get(ivec2 p){return texelFetch(S,clamp(p,ivec2(0),ivec2(low)-1),0);}
+int idOf(vec4 s){return int(s.g*20.+.5);}
+float dep(vec4 s){return exp((s.b*255.+s.a)/255.*6.)-1.;}
+vec3 ramp(float v,float th,vec3 a,vec3 b,vec3 c,vec3 d){float x=clamp(v,0.,1.)*3.,i=floor(x);float k=i+(x-i>th?1.:0.);return k<.5?a:k<1.5?b:k<2.5?c:d;}
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy);vec4 s=get(p);int id=idOf(s);float t=s.r,d=dep(s);
+ const float B[16]=float[](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+ float th=(B[(p.y&3)*4+(p.x&3)]+.5)/16.;
+ vec3 c;
+ if(id==1)c=ramp(t,th,INK,DEEP,WATER,PAPER);
+ else if(id==2)c=ramp(t*1.05,th,INK,DEEP,WATER,PAPER);
+ else if(id==3)c=ramp(t,th,DEEP,WATER,CRM,PAPER);
+ else if(id==4)c=ramp(t,th,INK,G1,G2,G3);
+ else if(id==5)c=ramp(t,th,G2,G3,CRM,PAPER);
+ else if(id==6)c=ramp(t,th,G3,CRM,PAPER,PAPER);
+ else if(id==8)c=t>.93?PAPER:GOLD;
+ else if(id==9)c=RED;
+ else if(id==11)c=t>.93?PAPER:GOLD;
+ else if(id==12)c=ramp(t,th,INK,INK,G1,G2);
+ else if(id==10)c=PAPER;
+ else c=INK;
+ float ok=1.;bool line=false;
+ bool shp=id==4||id==5||id==8||id==9;
+ for(int i=0;i<4;i++){ivec2 o=i==0?ivec2(1,0):i==1?ivec2(-1,0):i==2?ivec2(0,1):ivec2(0,-1);
+  vec4 q=get(p+o);float e=dep(q);int qi=idOf(q);
+  if(shp&&e-d>.5)line=true;
+  if(shp&&qi!=id&&d<=e+.15&&!(qi>=4&&qi<=9&&qi!=6))line=true;
+  if(id==6&&qi==5)line=true;
+ }
+ if(line){c=INK;ok=0.;}
+ vec2 fp=vec2(p);
+ /* intro: light blooms out from the moon */
+ if(rev<1.){float rv=rev*2.8-length((fp/low-mn)*vec2(low.x/low.y,1.));
+  if(rv<th*.5-.1){c=INK;ok=0.;}else if(rv<th*.5+.12){c=PAPER;ok=0.;}}
+ O=vec4(c,ok);
+}
+</script>
+<script id="post2" type="x">#version 300 es
+precision highp float;
+uniform sampler2D S,G,K;uniform vec2 low;uniform float px,T;
+out vec4 O;
+const vec3 PAPER=vec3(235,219,178)/255.,INK=vec3(40)/255.,WATER=vec3(69,133,136)/255.,G3=vec3(168,153,132)/255.;
+float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+vec4 get(ivec2 p){return texelFetch(S,clamp(p,ivec2(0),ivec2(low)-1),0);}
+int idOf(vec4 s){return int(s.g*20.+.5);}
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy/px);vec4 k=texelFetch(K,clamp(p,ivec2(0),ivec2(low)-1),0);vec3 c=k.rgb;
+ if(k.a>.5){
+  int id=idOf(get(p));
+  vec2 cs=vec2(8,12)*px/3.*1.5;vec2 cell=floor(gl_FragCoord.xy/cs);
+  vec4 cc=get(ivec2((cell+.5)*cs/px));int ci=idOf(cc);float n=hash(cell),g=-1.;vec3 gc=PAPER;
+  if(ci==2&&n<.07){g=n<.04?8.:1.;gc=WATER;}
+  if(ci==3&&hash(cell+vec2(0,floor(T*6.+hash(vec2(cell.x,1))*9.)))<.2){g=n<.5?7.:8.;gc=INK;}
+  if(g>=0.&&ci==id){vec2 f=fract(gl_FragCoord.xy/cs);float a=texture(G,vec2((g+f.x)/10.,1.-f.y)).a;if(a>.45)c=gc;}
+ }
+ O=vec4(c,1);
+}
+</script>
+
+
+<script src="script.js"></script>
+<script src="site.js"></script>
+</body></html>
